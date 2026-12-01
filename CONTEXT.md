@@ -23,3 +23,7 @@ _Avoid_: check-in template, check-in plugin
 **Check-in detection**:
 Finding which check-in preset a site speaks by asking only its read-only status endpoints, never by trying to claim.
 _Avoid_: probing claims, auto check-in
+
+**Reward kind**:
+What a check-in pays out: spendable API balance, points, a separate welfare wallet, or credit that expires. Only a balance reward can be confirmed by watching the account balance rise.
+_Avoid_: reward currency, reward asset
