@@ -72,3 +72,17 @@ make small, consistent changes without re-learning the codebase each time.
   the same area so the rule becomes executable.
 - Keep local planning files under `docs/plans/`. They are intentionally ignored
   by git and should not be treated as published documentation.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues on the fork `rxlee123/metapi`, never on upstream `cita-777/metapi`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
