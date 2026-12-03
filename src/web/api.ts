@@ -1,3 +1,4 @@
+import type { CheckinDetection } from '../shared/checkinDetection.js';
 import { clearAuthSession, getAuthToken } from "./authSession.js";
 
 type BufferLike = {
@@ -762,9 +763,21 @@ export type DownstreamApiKeyTrendResponse = {
   buckets: DownstreamApiKeyTrendBucket[];
 };
 
+export type SiteCheckinPreset = {
+  id: string;
+  label: string;
+  platform: string;
+  automationMode: string;
+  rewardKind: string;
+};
+
 export const api = {
   // Sites
   getSites: () => request("/api/sites"),
+  detectSiteCheckin: (siteId: number) =>
+    request<CheckinDetection>(`/api/sites/${siteId}/checkin-detect`, { method: 'POST' }),
+  getSiteCheckinPresets: (signal?: AbortSignal) =>
+    request<SiteCheckinPreset[]>("/api/sites/checkin-presets", { signal }),
   addSite: (data: any) =>
     request("/api/sites", { method: "POST", body: JSON.stringify(data) }),
   updateSite: (id: number, data: any) =>

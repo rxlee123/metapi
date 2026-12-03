@@ -66,6 +66,20 @@ describe('Sub2ApiAdapter', () => {
     expect(await adapter.detect(baseUrl)).toBe(true);
   });
 
+  it.each(['models', 'title'])('detects a versioned deployment base using its %s response', async (signal) => {
+    await startServer((req, res) => {
+      if (signal === 'models' && req.url === '/v1/v1/models') {
+        res.writeHead(401, { 'Content-Type': 'application/json' }).end(JSON.stringify({ code: 'API_KEY_REQUIRED' }));
+      } else if (signal === 'title' && req.url === '/v1/') {
+        res.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>Sub2API Console</title>');
+      } else {
+        res.writeHead(404).end();
+      }
+    });
+
+    expect(await adapter.detectPrimaryUrl(`${baseUrl}/v1`)).toBe(`${baseUrl}/v1`);
+  });
+
   it('does not mis-detect generic json 401 responses', async () => {
     await startServer((req, res) => {
       if (req.url === '/api/v1/auth/me' || req.url === '/v1/models') {
@@ -263,6 +277,28 @@ describe('Sub2ApiAdapter', () => {
     expect(models).toEqual(['gpt-4o', 'claude-3-opus']);
   });
 
+  it.each([
+    ['/v1', '/v1/models'],
+    ['/v1', '/v1/v1/models'],
+    ['/panel/v1', '/panel/v1/v1/models'],
+  ])('discovers models from %s via %s with an API key', async (enteredPath, modelPath) => {
+    const requests: Array<string | undefined> = [];
+    await startServer((req, res) => {
+      requests.push(req.url);
+      if (req.url === modelPath && req.headers.authorization === 'Bearer test-model-key') {
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+          data: [{ id: 'gpt-4o' }],
+        }));
+        return;
+      }
+      res.writeHead(404).end();
+    });
+
+    expect(await adapter.getModels(`${baseUrl}${enteredPath}`, 'test-model-key')).toEqual(['gpt-4o']);
+    const directPath = `${enteredPath}/models`;
+    expect(requests).toEqual(modelPath === directPath ? [directPath] : [directPath, modelPath]);
+  });
+
   it('caches context lengths from model discovery under the provided scope', async () => {
     clearModelContextLengthCache();
     await startServer((req, res) => {
@@ -378,6 +414,54 @@ describe('Sub2ApiAdapter', () => {
 
     const models = await adapter.getModels(baseUrl, 'jwt-token');
     expect(models).toEqual(['gpt-4o-mini', 'claude-3-5-sonnet']);
+  });
+
+  it.each([
+    ['/v1', '/v1/api/v1/keys', '/v1/v1/models'],
+    ['/panel/v1', '/panel/v1/api/v1/keys', '/panel/v1/v1/models'],
+    ['/v1', '/api/v1/keys', '/v1/models'],
+  ])('discovers models from %s with a session JWT via %s', async (enteredPath, keysPath, modelPath) => {
+    const keyRequests: string[] = [];
+    await startServer((req, res) => {
+      if (req.headers.authorization === 'Bearer test-session' && req.url?.includes('keys?')) {
+        keyRequests.push(req.url);
+        if (req.url === `${keysPath}?page=1&page_size=100`) {
+          res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+            code: 0,
+            data: { items: [{ id: 1, key: 'test-model-key', name: 'default', status: 'active' }] },
+          }));
+          return;
+        }
+      }
+      if (req.url === modelPath && req.headers.authorization === 'Bearer test-model-key') {
+        res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+          data: [{ id: 'gpt-4o' }],
+        }));
+        return;
+      }
+      res.writeHead(404).end();
+    });
+
+    expect(await adapter.getModels(`${baseUrl}${enteredPath}`, 'test-session')).toEqual(['gpt-4o']);
+    const query = '?page=1&page_size=100';
+    const enteredKeysPath = `${enteredPath}/api/v1/keys`;
+    expect(keyRequests).toEqual(keysPath === enteredKeysPath
+      ? [`${keysPath}${query}`]
+      : [`${enteredKeysPath}${query}`, `${enteredPath}/api/v1/api-keys${query}`, `${keysPath}${query}`]);
+  });
+
+  it('does not retry key discovery when the entered and management bases are identical', async () => {
+    const keyRequests: string[] = [];
+    await startServer((req, res) => {
+      if (req.url?.includes('keys?')) keyRequests.push(req.url);
+      res.writeHead(404).end();
+    });
+
+    expect(await adapter.getModels(baseUrl, 'test-session')).toEqual([]);
+    expect(keyRequests).toEqual([
+      '/api/v1/keys?page=1&page_size=100',
+      '/api/v1/api-keys?page=1&page_size=100',
+    ]);
   });
 
   it('discovers an api key for gemini /v1beta/models when session JWT cannot call the endpoint directly', async () => {
